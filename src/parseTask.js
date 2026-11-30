@@ -1,16 +1,28 @@
-// Turns spoken text like "Add finish homework at 5 PM" into { text, time }.
+// Turns spoken text like "Add finish homework tomorrow at 5 PM" into { text, time, day }.
 // time is "HH:MM" (24-hour) or "" when no time was said.
+// day is "tomorrow", "today", or "" when no day was said.
 
 const TIME_AT_END =
   /\s+(?:at|by|for)\s+(\d{1,2})(?:[:.\s](\d{2}))?\s*(a\.?\s?m\.?|p\.?\s?m\.?|o'?clock)?\s*\.?$/i
 const NOON_MIDNIGHT_AT_END = /\s+(?:at|by|for)\s+(noon|midday|midnight)\s*\.?$/i
+const DAY_AT_END = /\s+(today|tonight|tomorrow)\s*\.?$/i
+
+function takeDay(text) {
+  const match = text.match(DAY_AT_END)
+  if (!match) return [text, '']
+  return [text.slice(0, match.index), match[1].toLowerCase() === 'tomorrow' ? 'tomorrow' : 'today']
+}
 
 export function parseSpokenTask(spoken) {
   let text = spoken.trim()
   let time = ''
+  let day = ''
 
   // Remove a leading "add", "please add", "remind me to", etc.
   text = text.replace(/^(?:please\s+)?(?:add(?:\s+a)?(?:\s+task)?|remind me to|new task)(?:[\s,:]+|$)/i, '')
+
+  // The day can come before or after the time: "tomorrow at 5" or "at 5 tomorrow".
+  ;[text, day] = takeDay(text)
 
   const special = text.match(NOON_MIDNIGHT_AT_END)
   if (special) {
@@ -31,9 +43,11 @@ export function parseSpokenTask(spoken) {
     }
   }
 
+  if (!day) [text, day] = takeDay(text)
+
   text = text.replace(/[.\s]+$/, '').trim()
   if (text) text = text[0].toUpperCase() + text.slice(1)
-  return { text, time }
+  return { text, time, day }
 }
 
 // "17:00" -> "5 PM", "09:30" -> "9:30 AM"

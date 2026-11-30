@@ -201,7 +201,10 @@ main {
 }
 
 input[type='text'],
-input[type='time'] {
+input[type='time'],
+input[type='date'],
+select,
+textarea {
   font: inherit;
   min-height: 3rem;
   padding: 0.4rem 0.6rem;
@@ -211,8 +214,12 @@ input[type='time'] {
   color: var(--text);
   width: 100%;
 }
-input[type='time'] {
+input[type='time'],
+input[type='date'] {
   color-scheme: light dark;
+}
+textarea {
+  resize: vertical;
 }
 input[type='range'] {
   width: 100%;
@@ -232,6 +239,61 @@ input[type='radio'] {
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 1rem;
+}
+
+.field-wide {
+  flex-basis: 100%;
+}
+
+.choices-stacked {
+  flex-direction: column;
+}
+
+/* Reminders sit at the bottom of the screen, where they are easy to reach. */
+.reminder-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  padding: 1rem;
+  background: var(--bg);
+  color: var(--text);
+  border-top: 6px solid var(--primary-bg);
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.35);
+}
+.reminder-title {
+  margin: 0;
+  font-size: 1.1rem;
+}
+.reminder-text {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 1.3rem;
+  font-weight: bold;
+}
+.reminder-actions,
+.help-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+main.has-reminder {
+  padding-bottom: 16rem;
+}
+
+.btn-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.summary {
+  white-space: pre-wrap;
+  font: inherit;
+  background: var(--surface);
+  border: 2px solid var(--border);
+  border-radius: 8px;
+  padding: 0.75rem;
 }
 
 .task-list {
@@ -312,7 +374,9 @@ legend {
     align-items: stretch;
   }
   .add-form .btn,
-  .read-row .btn {
+  .read-row .btn,
+  .reminder-actions .btn,
+  .help-actions .btn {
     width: 100%;
   }
 }

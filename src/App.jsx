@@ -1,16 +1,43 @@
 import { useEffect, useRef, useState } from 'react'
 import { formatTime, parseSpokenTask } from './parseTask.js'
+import {
+  REMIND_OPTIONS,
+  SNOOZE_MINUTES,
+  describeReminder,
+  describeTask,
+  describeWhen,
+  isAlerting,
+  isToday,
+  playBeep,
+  snoozeUntil,
+  todayString,
+} from './reminders.js'
+import {
+  CONTACT_METHODS,
+  DEFAULT_PROFILE,
+  NEEDS,
+  SUPPORT_EMAIL,
+  SUPPORT_PHONE,
+  supportSummary,
+} from './support.js'
 
 const TASKS_KEY = 'openpath.tasks'
 const SETTINGS_KEY = 'openpath.settings'
+const PROFILE_KEY = 'openpath.profile'
 
+// Sample tasks have no date, so they always show as today's tasks.
 const SAMPLE_TASKS = [
-  { id: 'sample-1', text: 'Take morning medicine', time: '08:00', done: true },
-  { id: 'sample-2', text: 'Call the pharmacy', time: '11:30', done: false },
-  { id: 'sample-3', text: 'Finish homework', time: '17:00', done: false },
+  { id: 'sample-1', text: 'Take morning medicine', time: '08:00', done: true, remindBefore: null },
+  { id: 'sample-2', text: 'Call the pharmacy', time: '11:30', done: false, remindBefore: 0 },
+  { id: 'sample-3', text: 'Finish homework', time: '17:00', done: false, remindBefore: 15 },
 ]
 
-const DEFAULT_SETTINGS = { textSize: 'medium', theme: 'light', rate: 1 }
+const DEFAULT_SETTINGS = {
+  textSize: 'medium',
+  theme: 'light',
+  rate: 1,
+  alerts: { sound: true, vibrate: true, notify: false },
+}
 
 const TEXT_SIZES = [
   { value: 'small', label: 'Small' },
@@ -23,6 +50,47 @@ const THEMES = [
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
   { value: 'contrast', label: 'High contrast' },
+]
+
+const ALERT_TYPES = [
+  { value: 'sound', label: 'Sound and spoken reminder' },
+  { value: 'vibrate', label: 'Vibration (Android phones only)' },
+  { value: 'notify', label: 'Visual banner, even when OpenPath is in the background' },
+]
+
+const HELP_TOPICS = [
+  {
+    title: 'Speak a task',
+    body: 'Press the big "Speak a task" button, then say something like "Add finish homework at 5 PM" or "Add dentist tomorrow at 3 PM". OpenPath will tell you what it added.',
+  },
+  {
+    title: 'Voice commands',
+    body: 'After pressing "Speak a task", you can also say "help", "read my tasks", or, when a reminder is showing, "snooze" or "done".',
+  },
+  {
+    title: 'Type a task',
+    body: 'Type in the "Task" box. You can choose a due date, a due time, and when to be reminded. Then press "Add task" or the Enter key.',
+  },
+  {
+    title: 'Reminders',
+    body: `When a reminder is due, it appears at the bottom of the screen with "Mark done", "Snooze ${SNOOZE_MINUTES} minutes" and "Dismiss" buttons. Choose how reminders reach you in Settings. Reminders only work while OpenPath is open in your browser.`,
+  },
+  {
+    title: 'Hear your tasks',
+    body: 'Press "Read my tasks" to hear today\'s tasks. Use the "Reading speed" slider to make the voice faster or slower.',
+  },
+  {
+    title: 'Finish or remove a task',
+    body: 'Check the box next to a task when it is done. Press "Delete" to remove it.',
+  },
+  {
+    title: 'Change how it looks',
+    body: 'In Settings, choose a text size and a theme. High contrast uses yellow and white on black.',
+  },
+  {
+    title: 'Keyboard',
+    body: 'Press Tab to move forward, Shift and Tab to move back, and Space or Enter to press a button. Press Escape to close this help.',
+  },
 ]
 
 function load(key, fallback) {
@@ -48,35 +116,72 @@ function newId() {
     : String(Date.now() + Math.random())
 }
 
-function describeTask(task) {
-  return task.time ? `${task.text}, at ${formatTime(task.time)}` : task.text
+function byTime(a, b) {
+  return (a.time || '99:99').localeCompare(b.time || '99:99')
 }
 
 const SpeechRecognition =
   typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition)
 const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window
+const canNotify = typeof window !== 'undefined' && 'Notification' in window
 
 export default function App() {
   const [tasks, setTasks] = useState(() => load(TASKS_KEY, SAMPLE_TASKS))
   const [settings, setSettings] = useState(() => ({ ...DEFAULT_SETTINGS, ...load(SETTINGS_KEY, {}) }))
+  const [profile, setProfile] = useState(() => ({ ...DEFAULT_PROFILE, ...load(PROFILE_KEY, {}) }))
   const [newText, setNewText] = useState('')
+  const [newDate, setNewDate] = useState('')
   const [newTime, setNewTime] = useState('')
+  const [newRemind, setNewRemind] = useState('0')
   const [status, setStatus] = useState('')
   const [listening, setListening] = useState(false)
   const [reading, setReading] = useState(false)
+  const [now, setNow] = useState(() => Date.now())
 
   const helpRef = useRef(null)
   const taskInputRef = useRef(null)
   const listHeadingRef = useRef(null)
   const recognitionRef = useRef(null)
+  const alertedRef = useRef(new Set())
+
+  const alerts = tasks.filter((t) => isAlerting(t, now))
+  const activeAlert = alerts[0]
+  const sizeLabel = TEXT_SIZES.find((s) => s.value === settings.textSize).label
+  const themeLabel = THEMES.find((t) => t.value === settings.theme).label
 
   useEffect(() => save(TASKS_KEY, tasks), [tasks])
+  useEffect(() => save(PROFILE_KEY, profile), [profile])
 
   useEffect(() => {
     save(SETTINGS_KEY, settings)
     document.documentElement.dataset.size = settings.textSize
     document.documentElement.dataset.theme = settings.theme
   }, [settings])
+
+  // Check for due reminders every 10 seconds.
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 10000)
+    return () => clearInterval(timer)
+  }, [])
+
+  // Alert once for each reminder that just became due (and again after each snooze).
+  useEffect(() => {
+    for (const task of alerts) {
+      const key = `${task.id}:${task.snoozeUntil || 0}`
+      if (alertedRef.current.has(key)) continue
+      alertedRef.current.add(key)
+      const message = `Reminder: ${describeTask(task)}`
+      announce(message)
+      if (settings.alerts.sound) {
+        playBeep()
+        setTimeout(() => speak(message), 900)
+      }
+      if (settings.alerts.vibrate && navigator.vibrate) navigator.vibrate([400, 200, 400])
+      if (settings.alerts.notify && canNotify && Notification.permission === 'granted' && document.hidden) {
+        new Notification('OpenPath reminder', { body: describeTask(task) })
+      }
+    }
+  })
 
   function announce(message) {
     // Clearing first makes screen readers repeat the same message if it happens twice.
@@ -93,10 +198,19 @@ export default function App() {
     window.speechSynthesis.speak(utterance)
   }
 
-  function addTask(text, time) {
-    const task = { id: newId(), text, time, done: false }
+  function updateTask(id, changes) {
+    setTasks((current) => current.map((t) => (t.id === id ? { ...t, ...changes } : t)))
+  }
+
+  function addTask({ text, date, time, remindBefore }) {
+    const task = { id: newId(), text, date: date || todayString(), time, done: false, remindBefore }
     setTasks((current) => [...current, task])
     return task
+  }
+
+  function addedMessage(task) {
+    const reminder = task.remindBefore != null ? ` I will remind you ${describeReminder(task.remindBefore)}.` : ''
+    return `Added: ${describeTask(task)}.${reminder}`
   }
 
   function handleAdd(event) {
@@ -107,16 +221,18 @@ export default function App() {
       taskInputRef.current.focus()
       return
     }
-    const task = addTask(text, newTime)
+    const remindBefore = newTime && newRemind !== 'none' ? Number(newRemind) : null
+    const task = addTask({ text, date: newDate, time: newTime, remindBefore })
     setNewText('')
+    setNewDate('')
     setNewTime('')
-    announce(`Added: ${describeTask(task)}`)
+    announce(addedMessage(task))
     taskInputRef.current.focus()
   }
 
   function toggleTask(id) {
     const task = tasks.find((t) => t.id === id)
-    setTasks((current) => current.map((t) => (t.id === id ? { ...t, done: !t.done } : t)))
+    updateTask(id, { done: !task.done })
     announce(task.done ? `${task.text} marked not done.` : `${task.text} marked done.`)
   }
 
@@ -125,6 +241,29 @@ export default function App() {
     setTasks((current) => current.filter((t) => t.id !== id))
     announce(`Deleted: ${task.text}`)
     listHeadingRef.current.focus()
+  }
+
+  // When the last reminder goes away, its buttons disappear; keep keyboard focus somewhere sensible.
+  function handleReminder(task, changes, message) {
+    updateTask(task.id, changes)
+    announce(message)
+    if (alerts.length === 1 && document.activeElement.closest('.reminder-bar')) listHeadingRef.current.focus()
+  }
+
+  function markReminderDone(task) {
+    handleReminder(task, { done: true }, `${task.text} marked done.`)
+  }
+
+  function snoozeReminder(task) {
+    handleReminder(
+      task,
+      { snoozeUntil: snoozeUntil() },
+      `Snoozed. I will remind you about ${task.text} again in ${SNOOZE_MINUTES} minutes.`,
+    )
+  }
+
+  function dismissReminder(task) {
+    handleReminder(task, { reminderDismissed: true }, `Reminder for ${task.text} dismissed.`)
   }
 
   function readTasks() {
@@ -138,21 +277,57 @@ export default function App() {
       announce('Stopped reading.')
       return
     }
-    const todo = tasks.filter((t) => !t.done)
-    const doneCount = tasks.length - todo.length
+    const today = tasks.filter(isToday)
+    const todo = today.filter((t) => !t.done).sort(byTime)
+    const doneCount = today.length - todo.length
     let message
-    if (tasks.length === 0) {
+    if (today.length === 0) {
       message = 'You have no tasks today.'
     } else if (todo.length === 0) {
-      message = `Great job! All ${doneCount} of your tasks are done.`
+      message = `Great job! All ${doneCount} of your tasks today are done.`
     } else {
-      const items = todo.map((t, i) => `${i + 1}. ${describeTask(t)}.`).join(' ')
+      const items = todo.map((t, i) => `${i + 1}. ${t.text}${t.time ? `, at ${formatTime(t.time)}` : ''}.`).join(' ')
       message =
         `You have ${todo.length} ${todo.length === 1 ? 'task' : 'tasks'} to do today. ${items}` +
         (doneCount ? ` You have already finished ${doneCount}.` : '')
     }
     setReading(true)
     speak(message, () => setReading(false))
+  }
+
+  function openHelp(readAloud) {
+    if (!helpRef.current.open) helpRef.current.showModal()
+    if (readAloud) readHelp()
+  }
+
+  function readHelp() {
+    const text = HELP_TOPICS.map((t) => `${t.title}. ${t.body}`).join(' ')
+    speak(`How to use OpenPath. ${text}`)
+  }
+
+  // Returns true when the words were a command rather than a new task.
+  function runVoiceCommand(spoken) {
+    const words = spoken.toLowerCase().replace(/[^a-z\s]/g, '').trim()
+    if (/^(open |show )?help( me)?$|^i need help$/.test(words)) {
+      openHelp(profile.contact === 'voice')
+      if (profile.contact !== 'voice') speak('Opening help.')
+      return true
+    }
+    if (/^read( my)?( tasks?)?$/.test(words)) {
+      readTasks()
+      return true
+    }
+    if (activeAlert && /^snooze( it)?$/.test(words)) {
+      snoozeReminder(activeAlert)
+      speak(`Snoozed for ${SNOOZE_MINUTES} minutes.`)
+      return true
+    }
+    if (activeAlert && /^(mark )?(it )?(as )?(done|complete|finished)$/.test(words)) {
+      markReminderDone(activeAlert)
+      speak(`${activeAlert.text} marked done.`)
+      return true
+    }
+    return false
   }
 
   function toggleListening() {
@@ -174,15 +349,17 @@ export default function App() {
 
     recognition.onresult = (event) => {
       const spoken = event.results[0][0].transcript
-      const { text, time } = parseSpokenTask(spoken)
+      if (runVoiceCommand(spoken)) return
+      const { text, time, day } = parseSpokenTask(spoken)
       if (!text) {
         const message = `I heard "${spoken}" but could not find a task. Please try again.`
         announce(message)
         speak(message)
         return
       }
-      const task = addTask(text, time)
-      const message = `Added: ${describeTask(task)}`
+      const date = day === 'tomorrow' ? todayString(1) : ''
+      const task = addTask({ text, date, time, remindBefore: time ? 0 : null })
+      const message = addedMessage(task)
       announce(message)
       speak(message)
     }
@@ -206,7 +383,41 @@ export default function App() {
     setSettings((current) => ({ ...current, [name]: value }))
   }
 
+  async function toggleAlertType(type, on) {
+    if (type === 'notify' && on) {
+      if (!canNotify) {
+        announce('Sorry, this browser cannot show banners when OpenPath is in the background.')
+        return
+      }
+      const permission = await Notification.requestPermission()
+      if (permission !== 'granted') {
+        announce('Banners are blocked. To use them, allow notifications for this site in your browser settings.')
+        return
+      }
+    }
+    setSettings((current) => ({ ...current, alerts: { ...current.alerts, [type]: on } }))
+  }
+
+  function toggleNeed(need, on) {
+    setProfile((current) => ({
+      ...current,
+      needs: on ? [...current.needs, need] : current.needs.filter((n) => n !== need),
+    }))
+  }
+
   const remaining = tasks.filter((t) => !t.done).length
+  const summary = supportSummary(profile, settings, sizeLabel, themeLabel)
+  const emailLink = SUPPORT_EMAIL
+    ? `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('OpenPath help')}&body=${encodeURIComponent(
+        `${summary}\n\nWhat I need help with:\n`,
+      )}`
+    : ''
+  const contactLinks = [
+    emailLink && { method: 'email', href: emailLink, label: 'Email support' },
+    SUPPORT_PHONE && { method: 'phone', href: `tel:${SUPPORT_PHONE}`, label: `Call support (${SUPPORT_PHONE})` },
+  ]
+    .filter(Boolean)
+    .sort((a, b) => (b.method === profile.contact) - (a.method === profile.contact))
 
   return (
     <>
@@ -216,12 +427,33 @@ export default function App() {
 
       <header className="app-header">
         <h1>OpenPath</h1>
-        <button type="button" className="btn btn-help" onClick={() => helpRef.current.showModal()}>
+        <button type="button" className="btn btn-help" onClick={() => openHelp(false)}>
           Help
         </button>
       </header>
 
-      <main id="main">
+      {/* First in keyboard order after Help; shown fixed at the bottom of the screen. */}
+      {activeAlert && (
+        <section className="reminder-bar" aria-labelledby="reminder-heading">
+          <h2 id="reminder-heading" className="reminder-title">
+            Reminder{alerts.length > 1 ? ` (1 of ${alerts.length})` : ''}
+          </h2>
+          <p className="reminder-text">{describeTask(activeAlert)}</p>
+          <div className="reminder-actions">
+            <button type="button" className="btn btn-primary" onClick={() => markReminderDone(activeAlert)}>
+              Mark done
+            </button>
+            <button type="button" className="btn" onClick={() => snoozeReminder(activeAlert)}>
+              Snooze {SNOOZE_MINUTES} minutes
+            </button>
+            <button type="button" className="btn" onClick={() => dismissReminder(activeAlert)}>
+              Dismiss
+            </button>
+          </div>
+        </section>
+      )}
+
+      <main id="main" className={activeAlert ? 'has-reminder' : ''}>
         <p role="status" aria-live="polite" className="status">
           {status}
         </p>
@@ -237,7 +469,7 @@ export default function App() {
             <span aria-hidden="true">🎤 </span>
             {listening ? 'Listening… press to stop' : 'Speak a task'}
           </button>
-          <p className="hint">Try saying: “Add finish homework at 5 PM”.</p>
+          <p className="hint">Try saying: “Add finish homework at 5 PM”, or “Help”.</p>
 
           <div className="read-row">
             <button type="button" className="btn btn-primary" onClick={readTasks}>
@@ -263,7 +495,7 @@ export default function App() {
         <section aria-labelledby="add-heading" className="card">
           <h2 id="add-heading">Add a task</h2>
           <form onSubmit={handleAdd} className="add-form">
-            <div className="field">
+            <div className="field field-wide">
               <label htmlFor="task-text">Task</label>
               <input
                 id="task-text"
@@ -275,8 +507,40 @@ export default function App() {
               />
             </div>
             <div className="field">
+              <label htmlFor="task-date">Due date (optional)</label>
+              <input
+                id="task-date"
+                type="date"
+                value={newDate}
+                min={todayString()}
+                onChange={(e) => setNewDate(e.target.value)}
+                aria-describedby="date-hint"
+              />
+              <span id="date-hint" className="hint">
+                Leave empty for today.
+              </span>
+            </div>
+            <div className="field">
               <label htmlFor="task-time">Due time (optional)</label>
               <input id="task-time" type="time" value={newTime} onChange={(e) => setNewTime(e.target.value)} />
+            </div>
+            <div className="field">
+              <label htmlFor="task-remind">Remind me</label>
+              <select
+                id="task-remind"
+                value={newRemind}
+                onChange={(e) => setNewRemind(e.target.value)}
+                aria-describedby="remind-hint"
+              >
+                {REMIND_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <span id="remind-hint" className="hint">
+                Reminders need a due time.
+              </span>
             </div>
             <button type="submit" className="btn btn-primary">
               Add task
@@ -298,7 +562,11 @@ export default function App() {
                     <input type="checkbox" checked={task.done} onChange={() => toggleTask(task.id)} />
                     <span>
                       <span className="task-text">{task.text}</span>
-                      {task.time && <span className="task-time"> at {formatTime(task.time)}</span>}
+                      <span className="task-time">
+                        {' '}
+                        {describeWhen(task)}
+                        {task.remindBefore != null && !task.done && ` · reminder ${describeReminder(task.remindBefore)}`}
+                      </span>
                       {task.done && <span className="task-badge"> (done)</span>}
                     </span>
                   </label>
@@ -352,39 +620,107 @@ export default function App() {
               ))}
             </div>
           </fieldset>
+          <fieldset>
+            <legend>How reminders reach me</legend>
+            <div className="choices choices-stacked">
+              {ALERT_TYPES.map((type) => (
+                <label key={type.value} className="choice">
+                  <input
+                    type="checkbox"
+                    checked={settings.alerts[type.value]}
+                    onChange={(e) => toggleAlertType(type.value, e.target.checked)}
+                  />
+                  {type.label}
+                </label>
+              ))}
+            </div>
+            <p className="hint">
+              A reminder bar with “Mark done” and “Snooze” always appears at the bottom of the screen. Reminders work
+              while OpenPath is open.
+            </p>
+          </fieldset>
           <p className="hint">Your settings and tasks are saved on this device.</p>
+        </section>
+
+        <section aria-labelledby="profile-heading" className="card">
+          <h2 id="profile-heading">My support profile</h2>
+          <p className="hint">If you contact support, they will see this, so you never have to explain it again.</p>
+          <fieldset>
+            <legend>How I like to get help</legend>
+            <div className="choices choices-stacked">
+              {CONTACT_METHODS.map((method) => (
+                <label key={method.value} className="choice">
+                  <input
+                    type="radio"
+                    name="contact"
+                    value={method.value}
+                    checked={profile.contact === method.value}
+                    onChange={() => setProfile((current) => ({ ...current, contact: method.value }))}
+                  />
+                  {method.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>My accessibility needs</legend>
+            <div className="choices choices-stacked">
+              {NEEDS.map((need) => (
+                <label key={need.value} className="choice">
+                  <input
+                    type="checkbox"
+                    checked={profile.needs.includes(need.value)}
+                    onChange={(e) => toggleNeed(need.value, e.target.checked)}
+                  />
+                  {need.label}
+                </label>
+              ))}
+            </div>
+            <div className="field">
+              <label htmlFor="profile-notes">Anything else support should know (optional)</label>
+              <textarea
+                id="profile-notes"
+                rows="3"
+                value={profile.notes}
+                onChange={(e) => setProfile((current) => ({ ...current, notes: e.target.value }))}
+              />
+            </div>
+          </fieldset>
         </section>
       </main>
 
       <dialog ref={helpRef} className="help" aria-labelledby="help-heading">
         <h2 id="help-heading">How to use OpenPath</h2>
+
+        <div className="help-actions">
+          <button type="button" className="btn btn-primary" onClick={readHelp}>
+            <span aria-hidden="true">🔊 </span>Read help aloud
+          </button>
+          {contactLinks.map((link) => (
+            <a key={link.method} className="btn btn-link" href={link.href}>
+              {link.label}
+            </a>
+          ))}
+        </div>
+
         <ul>
-          <li>
-            <strong>Speak a task:</strong> press the big “Speak a task” button, then say something like “Add
-            finish homework at 5 PM”. OpenPath will tell you what it added.
-          </li>
-          <li>
-            <strong>Type a task:</strong> type in the “Task” box, choose a time if you like, then press “Add
-            task” or the Enter key.
-          </li>
-          <li>
-            <strong>Hear your tasks:</strong> press “Read my tasks”. Use the “Reading speed” slider to make the
-            voice faster or slower.
-          </li>
-          <li>
-            <strong>Finish a task:</strong> check the box next to it. Press “Delete” to remove it.
-          </li>
-          <li>
-            <strong>Change how it looks:</strong> in Settings, choose a text size and a theme. High contrast
-            uses yellow and white on black.
-          </li>
-          <li>
-            <strong>Keyboard:</strong> press Tab to move forward, Shift + Tab to move back, and Space or Enter to
-            press a button. Press Escape to close this help.
-          </li>
+          {HELP_TOPICS.map((topic) => (
+            <li key={topic.title}>
+              <strong>{topic.title}:</strong> {topic.body}
+            </li>
+          ))}
         </ul>
+
+        <h3>Still stuck?</h3>
+        {contactLinks.length > 0 ? (
+          <p>Contact support using the buttons above. They will see your support profile:</p>
+        ) : (
+          <p>Support contact details have not been added yet. Here is what support would see about you:</p>
+        )}
+        <pre className="summary">{summary}</pre>
+
         <form method="dialog">
-          <button type="submit" className="btn btn-primary">
+          <button type="submit" className="btn btn-primary" onClick={() => canSpeak && window.speechSynthesis.cancel()}>
             Close help
           </button>
         </form>

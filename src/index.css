@@ -1,0 +1,325 @@
+/* Themes. All text/background pairs meet WCAG AA (most meet AAA). */
+:root,
+[data-theme='light'] {
+  --bg: #ffffff;
+  --surface: #f3f4f6;
+  --text: #111111;
+  --muted: #3d3d3d;
+  --border: #111111;
+  --primary-bg: #0b4f9c;
+  --primary-text: #ffffff;
+  --danger-bg: #a4161a;
+  --danger-text: #ffffff;
+  --listening-bg: #146c2e;
+  --focus: #b35c00;
+}
+
+[data-theme='dark'] {
+  --bg: #121212;
+  --surface: #1f1f1f;
+  --text: #f5f5f5;
+  --muted: #d0d0d0;
+  --border: #e0e0e0;
+  --primary-bg: #9cc3ff;
+  --primary-text: #000000;
+  --danger-bg: #ffaaa8;
+  --danger-text: #000000;
+  --listening-bg: #8be29e;
+  --focus: #ffc857;
+}
+
+[data-theme='contrast'] {
+  --bg: #000000;
+  --surface: #000000;
+  --text: #ffffff;
+  --muted: #ffffff;
+  --border: #ffffff;
+  --primary-bg: #ffff00;
+  --primary-text: #000000;
+  --danger-bg: #ffffff;
+  --danger-text: #000000;
+  --listening-bg: #00ff66;
+  --focus: #00ffff;
+}
+
+/* Text sizes. Everything uses rem, so this scales the whole app. */
+html {
+  font-size: 22px;
+}
+[data-size='small'] {
+  font-size: 18px;
+}
+[data-size='medium'] {
+  font-size: 22px;
+}
+[data-size='large'] {
+  font-size: 27px;
+}
+[data-size='xlarge'] {
+  font-size: 33px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: Verdana, 'Atkinson Hyperlegible', Arial, sans-serif;
+  line-height: 1.5;
+}
+
+h1,
+h2 {
+  line-height: 1.2;
+  margin: 0 0 0.75rem;
+}
+h1 {
+  font-size: 1.6rem;
+  margin: 0;
+}
+h2 {
+  font-size: 1.3rem;
+}
+
+:focus-visible {
+  outline: 4px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.skip-link {
+  position: absolute;
+  left: 1rem;
+  top: -10rem;
+  background: var(--primary-bg);
+  color: var(--primary-text);
+  padding: 0.5rem 1rem;
+  z-index: 10;
+}
+.skip-link:focus {
+  top: 0.5rem;
+}
+
+/* The header stays at the top, so Help is always in the same spot. */
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--bg);
+  border-bottom: 3px solid var(--border);
+}
+
+main {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+.status {
+  min-height: 1.5em;
+  margin: 0 0 1rem;
+  font-weight: bold;
+}
+
+.card {
+  background: var(--surface);
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  padding: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.hint {
+  color: var(--muted);
+  margin: 0.5rem 0 0;
+}
+
+/* Buttons: big, with text labels. */
+.btn {
+  font: inherit;
+  font-weight: bold;
+  min-height: 3rem;
+  min-width: 3rem;
+  padding: 0.5rem 1.25rem;
+  border-radius: 10px;
+  border: 3px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+}
+.btn-primary {
+  background: var(--primary-bg);
+  color: var(--primary-text);
+}
+.btn-help {
+  background: var(--primary-bg);
+  color: var(--primary-text);
+}
+.btn-danger {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+.btn-mic {
+  display: block;
+  width: 100%;
+  min-height: 5rem;
+  font-size: 1.4rem;
+  background: var(--primary-bg);
+  color: var(--primary-text);
+}
+.btn-mic.is-listening {
+  background: var(--listening-bg);
+  color: #000000;
+}
+.btn:hover {
+  text-decoration: underline;
+}
+
+.read-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1rem;
+  margin-top: 1.25rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  flex: 1 1 12rem;
+}
+.field label {
+  font-weight: bold;
+}
+
+input[type='text'],
+input[type='time'] {
+  font: inherit;
+  min-height: 3rem;
+  padding: 0.4rem 0.6rem;
+  border: 3px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  width: 100%;
+}
+input[type='time'] {
+  color-scheme: light dark;
+}
+input[type='range'] {
+  width: 100%;
+  min-height: 2.5rem;
+  accent-color: var(--primary-bg);
+}
+input[type='checkbox'],
+input[type='radio'] {
+  width: 1.5rem;
+  height: 1.5rem;
+  flex-shrink: 0;
+  accent-color: var(--primary-bg);
+}
+
+.add-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1rem;
+}
+
+.task-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.task {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 0;
+  border-top: 2px solid var(--border);
+}
+.task:first-child {
+  border-top: none;
+}
+.task-label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  cursor: pointer;
+  flex: 1;
+}
+.task-time {
+  color: var(--muted);
+}
+.is-done .task-text {
+  text-decoration: line-through;
+}
+
+fieldset {
+  border: 2px solid var(--border);
+  border-radius: 8px;
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+}
+legend {
+  font-weight: bold;
+  padding: 0 0.25rem;
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  cursor: pointer;
+}
+
+.help {
+  max-width: 40rem;
+  width: calc(100% - 2rem);
+  background: var(--bg);
+  color: var(--text);
+  border: 3px solid var(--border);
+  border-radius: 12px;
+  padding: 1.5rem;
+}
+.help::backdrop {
+  background: rgba(0, 0, 0, 0.7);
+}
+.help ul {
+  padding-left: 1.25rem;
+}
+.help li {
+  margin-bottom: 0.75rem;
+}
+
+@media (max-width: 500px) {
+  .task {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .add-form .btn,
+  .read-row .btn {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

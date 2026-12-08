@@ -20,10 +20,12 @@ import {
   SUPPORT_PHONE,
   supportSummary,
 } from './support.js'
+import Tour from './Tour.jsx'
 
 const TASKS_KEY = 'openpath.tasks'
 const SETTINGS_KEY = 'openpath.settings'
 const PROFILE_KEY = 'openpath.profile'
+const TOUR_SEEN_KEY = 'openpath.tourSeen'
 
 // Sample tasks have no date, so they always show as today's tasks.
 const SAMPLE_TASKS = [
@@ -88,6 +90,10 @@ const HELP_TOPICS = [
     body: 'In Settings, choose a text size and a theme. High contrast uses yellow and white on black.',
   },
   {
+    title: 'Take the tour',
+    body: 'Press "Take the tour" at the bottom of the screen, or say "tour", to see a step-by-step walkthrough of OpenPath again.',
+  },
+  {
     title: 'Keyboard',
     body: 'Press Tab to move forward, Shift and Tab to move back, and Space or Enter to press a button. Press Escape to close this help.',
   },
@@ -137,6 +143,8 @@ export default function App() {
   const [listening, setListening] = useState(false)
   const [reading, setReading] = useState(false)
   const [now, setNow] = useState(() => Date.now())
+  // The tour opens by itself the first time someone visits.
+  const [tourOpen, setTourOpen] = useState(() => !load(TOUR_SEEN_KEY, false))
 
   const helpRef = useRef(null)
   const taskInputRef = useRef(null)
@@ -165,7 +173,9 @@ export default function App() {
   }, [])
 
   // Alert once for each reminder that just became due (and again after each snooze).
+  // Reminders wait until the tour is closed so they don't talk over it.
   useEffect(() => {
+    if (tourOpen) return
     for (const task of alerts) {
       const key = `${task.id}:${task.snoozeUntil || 0}`
       if (alertedRef.current.has(key)) continue
@@ -176,7 +186,10 @@ export default function App() {
         playBeep()
         setTimeout(() => speak(message), 900)
       }
-      if (settings.alerts.vibrate && navigator.vibrate) navigator.vibrate([400, 200, 400])
+      // Browsers only allow vibration after the person has tapped the page at least once.
+      if (settings.alerts.vibrate && navigator.vibrate && navigator.userActivation?.hasBeenActive) {
+        navigator.vibrate([400, 200, 400])
+      }
       if (settings.alerts.notify && canNotify && Notification.permission === 'granted' && document.hidden) {
         new Notification('OpenPath reminder', { body: describeTask(task) })
       }
@@ -305,9 +318,23 @@ export default function App() {
     speak(`How to use OpenPath. ${text}`)
   }
 
+  function startTour() {
+    if (helpRef.current.open) helpRef.current.close()
+    setTourOpen(true)
+  }
+
+  function closeTour() {
+    setTourOpen(false)
+    save(TOUR_SEEN_KEY, true)
+  }
+
   // Returns true when the words were a command rather than a new task.
   function runVoiceCommand(spoken) {
     const words = spoken.toLowerCase().replace(/[^a-z\s]/g, '').trim()
+    if (/^(start |take |show )?(the |a )?tour$/.test(words)) {
+      startTour()
+      return true
+    }
     if (/^(open |show )?help( me)?$|^i need help$/.test(words)) {
       openHelp(profile.contact === 'voice')
       if (profile.contact !== 'voice') speak('Opening help.')
@@ -458,7 +485,7 @@ export default function App() {
           {status}
         </p>
 
-        <section aria-labelledby="voice-heading" className="card">
+        <section id="voice-section" aria-labelledby="voice-heading" className="card">
           <h2 id="voice-heading">Use your voice</h2>
           <button
             type="button"
@@ -469,9 +496,9 @@ export default function App() {
             <span aria-hidden="true">🎤 </span>
             {listening ? 'Listening… press to stop' : 'Speak a task'}
           </button>
-          <p className="hint">Try saying: “Add finish homework at 5 PM”, or “Help”.</p>
+          <p className="hint">Try saying: “Add finish homework at 5 PM”, “Help”, or “Tour”.</p>
 
-          <div className="read-row">
+          <div id="read-row" className="read-row">
             <button type="button" className="btn btn-primary" onClick={readTasks}>
               <span aria-hidden="true">🔊 </span>
               {reading ? 'Stop reading' : 'Read my tasks'}
@@ -492,7 +519,7 @@ export default function App() {
           </div>
         </section>
 
-        <section aria-labelledby="add-heading" className="card">
+        <section id="add-section" aria-labelledby="add-heading" className="card">
           <h2 id="add-heading">Add a task</h2>
           <form onSubmit={handleAdd} className="add-form">
             <div className="field field-wide">
@@ -548,7 +575,7 @@ export default function App() {
           </form>
         </section>
 
-        <section aria-labelledby="list-heading" className="card">
+        <section id="list-section" aria-labelledby="list-heading" className="card">
           <h2 id="list-heading" ref={listHeadingRef} tabIndex={-1}>
             My tasks ({remaining} to do)
           </h2>
@@ -584,7 +611,7 @@ export default function App() {
           )}
         </section>
 
-        <section aria-labelledby="settings-heading" className="card">
+        <section id="settings-section" aria-labelledby="settings-heading" className="card">
           <h2 id="settings-heading">Settings</h2>
           <fieldset>
             <legend>Text size</legend>
@@ -642,7 +669,7 @@ export default function App() {
           <p className="hint">Your settings and tasks are saved on this device.</p>
         </section>
 
-        <section aria-labelledby="profile-heading" className="card">
+        <section id="profile-section" aria-labelledby="profile-heading" className="card">
           <h2 id="profile-heading">My support profile</h2>
           <p className="hint">If you contact support, they will see this, so you never have to explain it again.</p>
           <fieldset>
@@ -688,6 +715,15 @@ export default function App() {
           </fieldset>
         </section>
       </main>
+
+      {/* Always at the bottom of the screen, so the tour is easy to find again. */}
+      <footer className="tour-footer">
+        <button type="button" className="btn btn-primary" onClick={startTour}>
+          Take the tour
+        </button>
+      </footer>
+
+      <Tour open={tourOpen} onClose={closeTour} speak={speak} />
 
       <dialog ref={helpRef} className="help" aria-labelledby="help-heading">
         <h2 id="help-heading">How to use OpenPath</h2>

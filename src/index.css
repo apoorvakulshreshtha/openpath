@@ -249,12 +249,73 @@ input[type='radio'] {
   flex-direction: column;
 }
 
-/* Reminders sit at the bottom of the screen, where they are easy to reach. */
-.reminder-bar {
+/* "Take the tour" stays at the bottom of the screen, like Help stays at the top. */
+:root {
+  --footer-height: 4.5rem;
+}
+.tour-footer {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
+  z-index: 5;
+  height: var(--footer-height);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 1rem;
+  background: var(--bg);
+  border-top: 3px solid var(--border);
+}
+main {
+  padding-bottom: calc(var(--footer-height) + 2rem);
+}
+
+/* Room for the sticky header when the tour scrolls a section into view. */
+.card,
+.read-row {
+  scroll-margin-top: 6rem;
+}
+
+.tour {
+  /* Sits low on the screen so the highlighted part stays visible above it. */
+  margin: auto auto calc(var(--footer-height) + 0.75rem);
+  max-width: 40rem;
+  width: calc(100% - 2rem);
+  max-height: 55vh;
+  overflow-y: auto;
+  background: var(--bg);
+  color: var(--text);
+  border: 4px solid var(--border);
+  border-radius: 12px;
+  padding: 1.25rem;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+}
+.tour::backdrop {
+  background: rgba(0, 0, 0, 0.2);
+}
+.tour-count {
+  margin: 0 0 0.25rem;
+  font-weight: bold;
+  color: var(--muted);
+}
+.tour-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.tour-target {
+  outline: 6px solid var(--focus);
+  outline-offset: 6px;
+  border-radius: 12px;
+}
+
+/* Reminders sit at the bottom of the screen, just above "Take the tour", where they are easy to reach. */
+.reminder-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: var(--footer-height);
   z-index: 6;
   padding: 1rem;
   background: var(--bg);
@@ -278,7 +339,7 @@ input[type='radio'] {
   gap: 0.75rem;
 }
 main.has-reminder {
-  padding-bottom: 16rem;
+  padding-bottom: calc(var(--footer-height) + 16rem);
 }
 
 .btn-link {
@@ -376,7 +437,8 @@ legend {
   .add-form .btn,
   .read-row .btn,
   .reminder-actions .btn,
-  .help-actions .btn {
+  .help-actions .btn,
+  .tour-actions .btn {
     width: 100%;
   }
 }
